@@ -1,53 +1,38 @@
+mod domain;
+mod infra;
+mod services;
+
 use dotenvy::dotenv;
 use rig_core::{
-    client::{CompletionClient, EmbeddingsClient, ProviderClient},
-    completion::Prompt,
-    embeddings::EmbeddingModel,
-    providers::openai::{self, embedding::TEXT_EMBEDDING_3_SMALL, GPT_4O},
+    client::CompletionClient, completion::Prompt, providers::openai::GPT_4O,
     vector_store::in_memory_store::InMemoryVectorStore,
-    OneOrMany,
+};
+
+use crate::{
+    domain::{embeddings::get_embeddings_chunks, llm::get_llm_context},
+    infra::pdf,
 };
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv().ok();
-    // 1. Initialize OpenAI Client (using environment variables for configuration)
-    let openai_client = openai::Client::from_env()?;
 
-    // 2. Define the embedding model
-    let embedding_model = openai_client.embedding_model(TEXT_EMBEDDING_3_SMALL);
+    let docs =
+        pdf::extract_paragraph_text_from_pdf("doctos/DISSERTAÇÃO Nayse da Silva Fagundes.pdf")?;
 
-    // 3. Create the in-memory Vector Store
-    let mut vector_store = InMemoryVectorStore::default();
+    let llm_context = get_llm_context("model_name").await?;
+    let chunks = get_embeddings_chunks(docs, &llm_context).await?;
 
-    // 4. Data Ingestion (Indexing)
-    println!("Generating embeddings and indexing the knowledge base...");
-    let docs_raw = vec![
-        "O microsserviço de pagamentos da nossa empresa utiliza a arquitetura Saga Orquestrada.",
-        "Para falhas na cobrança, a transação de compensação estorna o saldo em até 2 minutos.",
-        "O ID do projeto interno de IA é 'Projeto-Eclisse-2026'.",
-    ];
+    let mut vector_store = llm_context.vector_store.unwrap();
 
-    let docs: Vec<String> = docs_raw.into_iter().map(String::from).collect();
-
-    let embeddings: Vec<rig_core::embeddings::Embedding> =
-        embedding_model.embed_texts(docs.clone()).await?;
-
-    let chunks = docs
-        .into_iter()
-        .zip(embeddings.into_iter())
-        .map(|(doc, embedding)| (doc, OneOrMany::one(embedding)))
-        .collect::<Vec<_>>();
-
-    // Sychronously add documents to the vector store (embedding generation is done asynchronously above)
     vector_store.add_documents(chunks);
 
     // We create the index associated with the model to enable vector searches
-    let index = vector_store.index(embedding_model);
+    let index = vector_store.index(llm_context.embedding_model);
 
     // 5. Configuration of the RAG Agent
     println!("Configurando o agente de IA...");
-    let rag_agent = openai_client
+    let rag_agent = llm_context.openai_client
         .agent(GPT_4O)
         .preamble("Você é um assistente técnico interno corporativo. Use apenas o contexto fornecido para responder.")
         .dynamic_context(2, index)
@@ -61,4 +46,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("AI: {}", response);
 
     Ok(())
+}
+
+pub async fn load() -> Result<InMemoryVectorStore<String>, Box<dyn std::error::Error>> {
+    let docs =
+        pdf::extract_paragraph_text_from_pdf("doctos/DISSERTAÇÃO Nayse da Silva Fagundes.pdf")?;
+
+    let llm_context = get_llm_context("model_name").await?;
+    let chunks = get_embeddings_chunks(docs, &llm_context).await?;
+
+    // 3. Create the in-memory Vector Store
+    let mut vector_store = InMemoryVectorStore::default();
+    // Sychronously add documents to the vector store (embedding generation is done asynchronously above)
+    vector_store.add_documents(chunks);
+    Ok(vector_store)
 }
