@@ -8,7 +8,7 @@ use rig_core::vector_store::in_memory_store::InMemoryVectorStore;
 pub struct LLMContext {
     pub embedding_model: openai::EmbeddingModel,
     pub openai_client: openai::Client,
-    pub vector_store: Option<InMemoryVectorStore<String>>,
+    pub vector_store: InMemoryVectorStore<String>,
 }
 
 pub async fn get_llm_context(_model_name: &str) -> Result<LLMContext, Box<dyn std::error::Error>> {
@@ -22,7 +22,7 @@ pub async fn get_llm_context(_model_name: &str) -> Result<LLMContext, Box<dyn st
     let context = LLMContext {
         embedding_model: embedding_model.clone(),
         openai_client,
-        vector_store: Some(InMemoryVectorStore::default()),
+        vector_store: InMemoryVectorStore::default(),
     };
 
     Ok(context)

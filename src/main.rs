@@ -1,34 +1,22 @@
 mod domain;
 mod infra;
 mod services;
-
 use dotenvy::dotenv;
-use rig_core::{
-    client::CompletionClient, completion::Prompt, providers::openai::GPT_4O,
-    vector_store::in_memory_store::InMemoryVectorStore,
-};
+use rig_core::{client::CompletionClient, completion::Prompt, providers::openai::GPT_4O};
 
-use crate::{
-    domain::{embeddings::get_embeddings_chunks, llm::get_llm_context},
-    infra::pdf,
-};
+use crate::{domain::llm::get_llm_context, services::extraction::load};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv().ok();
 
-    let docs =
-        pdf::extract_paragraph_text_from_pdf("doctos/DISSERTAÇÃO Nayse da Silva Fagundes.pdf")?;
+    let mut llm_context = get_llm_context("model_name").await?;
 
-    let llm_context = get_llm_context("model_name").await?;
-    let chunks = get_embeddings_chunks(docs, &llm_context).await?;
-
-    let mut vector_store = llm_context.vector_store.unwrap();
-
-    vector_store.add_documents(chunks);
-
+    load(&mut llm_context).await?;
     // We create the index associated with the model to enable vector searches
-    let index = vector_store.index(llm_context.embedding_model);
+    let index = llm_context
+        .vector_store
+        .index(llm_context.embedding_model.clone());
 
     // 5. Configuration of the RAG Agent
     println!("Configurando o agente de IA...");
@@ -46,18 +34,4 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("AI: {}", response);
 
     Ok(())
-}
-
-pub async fn load() -> Result<InMemoryVectorStore<String>, Box<dyn std::error::Error>> {
-    let docs =
-        pdf::extract_paragraph_text_from_pdf("doctos/DISSERTAÇÃO Nayse da Silva Fagundes.pdf")?;
-
-    let llm_context = get_llm_context("model_name").await?;
-    let chunks = get_embeddings_chunks(docs, &llm_context).await?;
-
-    // 3. Create the in-memory Vector Store
-    let mut vector_store = InMemoryVectorStore::default();
-    // Sychronously add documents to the vector store (embedding generation is done asynchronously above)
-    vector_store.add_documents(chunks);
-    Ok(vector_store)
 }
