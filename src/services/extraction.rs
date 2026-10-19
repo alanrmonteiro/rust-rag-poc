@@ -4,7 +4,7 @@ use crate::infra::pdf;
 
 pub async fn load(llm_context: &mut LLMContext) -> Result<(), Box<dyn std::error::Error>> {
     let result = pdf::extract_paragraph_text_from_pdf(
-        "/home/alanr/dev/projects/rust-rag-poc/doctos/DISSERTAÇÃO Nayse da Silva Fagundes.pdf",
+        "/home/alanr/dev/projects/rust-rag-poc/doctos/curriculo.pdf",
     );
 
     let docs = match result {
