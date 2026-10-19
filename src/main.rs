@@ -16,19 +16,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 2. Load the vector store with documents
     load(&mut llm_context).await?;
 
-    // 3. Cria o índice de busca vetorial
+    // 3. Create an index from the vector store
     let index = llm_context
         .vector_store
         .index(llm_context.embedding_model.clone());
 
-    // 4. Configuração e execução da consulta RAG
-    println!("Configurando o agente de IA e executando a consulta...");
-    let preamble = "Você é um assistente técnico interno corporativo. Use apenas o contexto fornecido para responder.";
-    let query = "Como nosso microsserviço lida com falhas em pagamentos?";
+    // 4. Configure the RAG query with a preamble and a user query
+    println!("Configuring RAG query...");
+    let preamble = "You are an internal corporate technical assistant. Use only the provided context to respond..";
+    let query = "How does our microservice handle failures in payments?";
 
     println!("\nUser: {}", query);
 
-    // Chama o método unificado do enum `llm_client`
+    // call the prompt_rag method to get the response
     let response = llm_context
         .llm_client
         .prompt_rag(preamble, query, index)
